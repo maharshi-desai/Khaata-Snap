@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import GroupCard from '../src/components/GroupCard';
 import { useKhaataStore } from '../src/store/useKhaataStore';
@@ -28,6 +28,7 @@ export default function HomeScreen() {
     const groupBills = bills.filter((bill) => bill.groupId === group.id);
     const balances = calculateGroupNetBalances(groupBills, group.memberIds);
     return {
+      id: group.id,
       group,
       groupBills,
       netBalancePaise: currentMember ? balances[currentMember.id] ?? 0 : 0,
@@ -45,70 +46,72 @@ export default function HomeScreen() {
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeArea}>
-      <ScrollView
-        contentContainerStyle={[styles.content, { paddingBottom: 112 + insets.bottom }]}
+      <FlatList
+        data={groupSummaries}
+        keyExtractor={(item) => item.id}
+        renderItem={({ item }) => (
+          <GroupCard
+            group={item.group}
+            members={item.members}
+            lastBillTitle={mostRecentBill(item.groupBills)?.title}
+            netBalancePaise={item.netBalancePaise}
+            onPress={() => router.push({ pathname: '/group/[id]', params: { id: item.id } })}
+          />
+        )}
+        contentContainerStyle={[styles.content, { flexGrow: 1, paddingBottom: 112 + insets.bottom }]}
         showsVerticalScrollIndicator={false}
-      >
-        <View style={styles.header}>
-          <View style={styles.brandMark}>
-            <Ionicons name="receipt-outline" size={20} color="#176B45" />
-          </View>
+        ListHeaderComponent={(
           <View>
-            <Text style={styles.brand}>KhaataSnap</Text>
-            <Text style={styles.headerHint}>Shared expenses, made simple</Text>
-          </View>
-        </View>
-
-        <Text style={styles.pageTitle}>Your groups</Text>
-        <Text style={styles.pageSubtitle}>
-          {currentMember ? `Welcome back, ${currentMember.name}` : 'Your shared expenses in one place'}
-        </Text>
-
-        <View style={styles.summaryCard}>
-          <View style={styles.summaryTop}>
-            <View style={styles.summaryIcon}>
-              <Ionicons name="wallet-outline" size={19} color="#176B45" />
+            <View style={styles.header}>
+              <View style={styles.brandMark}>
+                <Ionicons name="receipt-outline" size={20} color="#176B45" />
+              </View>
+              <View>
+                <Text style={styles.brand}>KhaataSnap</Text>
+                <Text style={styles.headerHint}>Shared expenses, made simple</Text>
+              </View>
             </View>
-            <Text style={styles.summaryEyebrow}>NET BALANCE</Text>
+
+            <Text style={styles.pageTitle}>Your groups</Text>
+            <Text style={styles.pageSubtitle}>
+              {currentMember ? `Welcome back, ${currentMember.name}` : 'Your shared expenses in one place'}
+            </Text>
+
+            <View style={styles.summaryCard}>
+              <View style={styles.summaryTop}>
+                <View style={styles.summaryIcon}>
+                  <Ionicons name="wallet-outline" size={19} color="#176B45" />
+                </View>
+                <Text style={styles.summaryEyebrow}>NET BALANCE</Text>
+              </View>
+              <Text style={[styles.summaryAmount, { color: balanceColor }]}>
+                {isHydrated ? `${overallBalancePaise < 0 ? '−' : ''}${formatRupees(overallBalancePaise)}` : '—'}
+              </Text>
+              <Text style={[styles.summaryLabel, { color: balanceColor }]}>
+                {isHydrated ? summaryLabel : 'Loading balance'}
+              </Text>
+              <Text style={styles.summaryCaption}>Across all your groups</Text>
+            </View>
+
+            <View style={styles.sectionHeading}>
+              <Text style={styles.sectionTitle}>Groups</Text>
+              <Text style={styles.groupCount}>{groups.length}</Text>
+            </View>
           </View>
-          <Text style={[styles.summaryAmount, { color: balanceColor }]}>
-            {isHydrated ? `${overallBalancePaise < 0 ? '−' : ''}${formatRupees(overallBalancePaise)}` : '—'}
-          </Text>
-          <Text style={[styles.summaryLabel, { color: balanceColor }]}>
-            {isHydrated ? summaryLabel : 'Loading balance'}
-          </Text>
-          <Text style={styles.summaryCaption}>Across all your groups</Text>
-        </View>
-
-        <View style={styles.sectionHeading}>
-          <Text style={styles.sectionTitle}>Groups</Text>
-          <Text style={styles.groupCount}>{groups.length}</Text>
-        </View>
-
-        {!isHydrated ? (
+        )}
+        ListEmptyComponent={!isHydrated ? (
           <View style={styles.loading}>
             <ActivityIndicator color="#176B45" />
             <Text style={styles.emptyText}>Loading your groups…</Text>
           </View>
-        ) : groupSummaries.length === 0 ? (
+        ) : (
           <View style={styles.emptyCard}>
             <Ionicons name="people-outline" size={24} color="#85858E" />
             <Text style={styles.emptyTitle}>No groups yet</Text>
             <Text style={styles.emptyText}>Your shared groups will appear here.</Text>
           </View>
-        ) : (
-          groupSummaries.map(({ group, groupBills, members: groupMembers, netBalancePaise }) => (
-            <GroupCard
-              key={group.id}
-              group={group}
-              members={groupMembers}
-              lastBillTitle={mostRecentBill(groupBills)?.title}
-              netBalancePaise={netBalancePaise}
-              onPress={() => router.push({ pathname: '/group/[id]', params: { id: group.id } })}
-            />
-          ))
         )}
-      </ScrollView>
+      />
 
       <Pressable
         accessibilityRole="button"
