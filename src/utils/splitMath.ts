@@ -1,4 +1,5 @@
 import type { Bill, MemberShareBreakdown } from '../types/receipt';
+export type { Bill, SettlementTransfer } from '../types/receipt';
 
 /** Allocates integer paise by nonnegative weights using Hamilton's method. */
 export function distributePaise(totalPaise: number, weights: number[]): number[] {
