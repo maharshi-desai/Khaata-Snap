@@ -11,6 +11,7 @@ interface PersistedKhaataData {
 }
 
 interface KhaataActions {
+  flushPersistence(): Promise<void>;
   addGroup(group: Group): Promise<void>;
   addBillToGroup(bill: Bill): Promise<void>;
   recordSettlement(groupId: string, transfer: SettlementTransfer): Promise<void>;
@@ -126,6 +127,9 @@ function createSettlementId(): string {
 }
 
 const actions: KhaataActions = {
+  flushPersistence() {
+    return hydrationPromise.then(() => persist(persistedData()));
+  },
   addGroup(group) {
     return updateData((current) => {
       if (current.groups.some((entry) => entry.id === group.id)) throw new Error('Group ID already exists');

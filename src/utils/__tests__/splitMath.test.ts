@@ -6,6 +6,9 @@ const splitMath: typeof import('../splitMath') = await import(
   new URL('../splitMath.ts', import.meta.url).href
 );
 const { calculateBillSplit, distributePaise, getReconciliationDeltaPaise } = splitMath;
+const debtMath: typeof import('../debtSimplifier') = await import(
+  new URL('../debtSimplifier.ts', import.meta.url).href
+);
 
 function makeBill(overrides: Partial<Bill> = {}): Bill {
   return {
@@ -73,4 +76,17 @@ test('reports balanced, positive, and negative OCR reconciliation deltas', () =>
     ...bill,
     items: [{ ...bill.items[0], totalPricePaise: bill.items[0].totalPricePaise - 4 }, bill.items[1]],
   }), -4);
+});
+
+test('finds the minimum number of transfers when largest-first greedy is suboptimal', () => {
+  const balances = { a: -500, b: -400, c: 400, d: 300, e: 200 };
+  const transfers = debtMath.simplifyGroupDebts(balances);
+  const settled = { ...balances };
+
+  for (const transfer of transfers) {
+    settled[transfer.fromMemberId as keyof typeof settled] += transfer.amountPaise;
+    settled[transfer.toMemberId as keyof typeof settled] -= transfer.amountPaise;
+  }
+  assert.equal(transfers.length, 3);
+  assert.deepEqual(Object.values(settled), [0, 0, 0, 0, 0]);
 });

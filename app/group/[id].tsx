@@ -53,12 +53,16 @@ export default function GroupDetailScreen() {
   const netBalances = group ? calculateGroupNetBalances(groupBills, group.memberIds) : {};
   const transfers = simplifyGroupDebts(netBalances);
   const handleSettleUp = (_transfer: SettlementTransfer) => undefined;
+  const handleBack = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/');
+  };
 
   if (!isHydrated || !group) {
     return (
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.unavailablePage}>
-          <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.backButton}>
+          <Pressable accessibilityRole="button" onPress={handleBack} style={styles.backButton}>
             <Ionicons name="arrow-back" size={20} color="#26262C" />
             <Text style={styles.backLabel}>Back</Text>
           </Pressable>
@@ -84,7 +88,7 @@ export default function GroupDetailScreen() {
         ListHeaderComponent={(
           <View>
             <View style={styles.navigationRow}>
-              <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.backButton}>
+              <Pressable accessibilityRole="button" onPress={handleBack} style={styles.backButton}>
                 <Ionicons name="arrow-back" size={20} color="#26262C" />
                 <Text style={styles.backLabel}>Back</Text>
               </Pressable>

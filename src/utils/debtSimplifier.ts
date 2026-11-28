@@ -1,4 +1,4 @@
-import { calculateBillSplit, type Bill, type SettlementTransfer } from './splitMath';
+import { calculateBillSplit, type Bill, type SettlementTransfer } from './splitMath.ts';
 
 /** Calculates each member's net position across all bills, in integer paise. */
 export function calculateGroupNetBalances(
@@ -23,11 +23,13 @@ export function calculateGroupNetBalances(
   return balances;
 }
 
-/** Greedily settles the largest debt against the largest credit until balanced. */
+/** Finds a minimum transfer set, exploring largest-first pairings deterministically. */
 export function simplifyGroupDebts(
   netBalances: Record<string, number>,
 ): SettlementTransfer[] {
-  const entries = Object.entries(netBalances);
+  const entries = Object.entries(netBalances).sort(([left], [right]) =>
+    left < right ? -1 : left > right ? 1 : 0,
+  );
   if (entries.some(([, balance]) => !Number.isSafeInteger(balance))) {
     throw new RangeError('Net balances must be integer paise amounts');
   }
@@ -35,25 +37,45 @@ export function simplifyGroupDebts(
     throw new RangeError('Net balances must sum to zero');
   }
 
-  const compare = (left: { id: string; amount: number }, right: { id: string; amount: number }) =>
-    right.amount - left.amount || (left.id < right.id ? -1 : left.id > right.id ? 1 : 0);
-  const debtors = entries.filter(([, balance]) => balance < 0)
-    .map(([id, balance]) => ({ id, amount: -balance }));
-  const creditors = entries.filter(([, balance]) => balance > 0)
-    .map(([id, amount]) => ({ id, amount }));
-  const transfers: SettlementTransfer[] = [];
+  const memo = new Map<string, SettlementTransfer[]>();
 
-  while (debtors.length > 0 && creditors.length > 0) {
-    debtors.sort(compare);
-    creditors.sort(compare);
-    const debtor = debtors[0];
-    const creditor = creditors[0];
-    const amountPaise = Math.min(debtor.amount, creditor.amount);
-    transfers.push({ fromMemberId: debtor.id, toMemberId: creditor.id, amountPaise });
-    debtor.amount -= amountPaise;
-    creditor.amount -= amountPaise;
-    if (debtor.amount === 0) debtors.shift();
-    if (creditor.amount === 0) creditors.shift();
+  function solve(balances: number[]): SettlementTransfer[] {
+    const key = balances.join(',');
+    const cached = memo.get(key);
+    if (cached) return cached;
+    if (balances.every((balance) => balance === 0)) return [];
+    const compareLargest = (left: number, right: number) =>
+      Math.abs(balances[right]) - Math.abs(balances[left])
+      || (entries[left][0] < entries[right][0] ? -1 : entries[left][0] > entries[right][0] ? 1 : 0);
+
+    const debtors = balances.map((balance, index) => balance < 0 ? index : -1)
+      .filter((index) => index >= 0).sort(compareLargest);
+    const creditors = balances.map((balance, index) => balance > 0 ? index : -1)
+      .filter((index) => index >= 0).sort(compareLargest);
+    let best: SettlementTransfer[] | undefined;
+
+    for (const debtorIndex of debtors) {
+      for (const creditorIndex of creditors) {
+        const amountPaise = Math.min(-balances[debtorIndex], balances[creditorIndex]);
+        const next = [...balances];
+        next[debtorIndex] += amountPaise;
+        next[creditorIndex] -= amountPaise;
+        const candidate = [
+          {
+            fromMemberId: entries[debtorIndex][0],
+            toMemberId: entries[creditorIndex][0],
+            amountPaise,
+          },
+          ...solve(next),
+        ];
+        if (!best || candidate.length < best.length) best = candidate;
+      }
+    }
+
+    const result = best ?? [];
+    memo.set(key, result);
+    return result;
   }
-  return transfers;
+
+  return solve(entries.map(([, balance]) => balance));
 }
