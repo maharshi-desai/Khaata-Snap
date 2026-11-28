@@ -9,6 +9,12 @@ export function calculateGroupNetBalances(
   const balances = Object.fromEntries(ids.map((id) => [id, 0])) as Record<string, number>;
 
   for (const bill of bills) {
+    if (bill.settlementTransfer) {
+      const { fromMemberId, toMemberId, amountPaise } = bill.settlementTransfer;
+      balances[fromMemberId] = (balances[fromMemberId] ?? 0) + amountPaise;
+      balances[toMemberId] = (balances[toMemberId] ?? 0) - amountPaise;
+      continue;
+    }
     balances[bill.paidByMemberId] = (balances[bill.paidByMemberId] ?? 0) + bill.grandTotalPaise;
     for (const share of calculateBillSplit(bill, ids)) {
       balances[share.memberId] = (balances[share.memberId] ?? 0) - share.finalTotalPaise;

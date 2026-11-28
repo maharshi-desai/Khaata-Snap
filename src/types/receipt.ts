@@ -73,6 +73,8 @@ export interface Bill {
   grandTotalPaise: number;
   /** Optional URI for the source receipt image. */
   receiptImageUri?: string;
+  /** Present on a zero-item bill that records a completed member-to-member payment. */
+  settlementTransfer?: SettlementTransfer;
   /** ISO 8601 timestamp indicating when the bill was created. */
   createdAt: string;
 }
