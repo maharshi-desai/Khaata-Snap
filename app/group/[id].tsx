@@ -1,8 +1,10 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import DebtBanner from '../../src/components/DebtBanner';
+import UpiSettleModal from '../../src/components/UpiSettleModal';
 import { useKhaataStore } from '../../src/store/useKhaataStore';
 import type { Bill, Member, SettlementTransfer } from '../../src/types/receipt';
 import { calculateGroupNetBalances, simplifyGroupDebts } from '../../src/utils/debtSimplifier';
@@ -40,6 +42,7 @@ export default function GroupDetailScreen() {
   const { id: routeId } = useLocalSearchParams<{ id: string }>();
   const id = typeof routeId === 'string' ? routeId : '';
   const { members, groups, bills, isHydrated } = useKhaataStore();
+  const [settlementTransfer, setSettlementTransfer] = useState<SettlementTransfer | null>(null);
   const group = groups.find((entry) => entry.id === id);
   const groupMembers = group
     ? group.memberIds.flatMap((memberId) => {
@@ -52,7 +55,7 @@ export default function GroupDetailScreen() {
     : [];
   const netBalances = group ? calculateGroupNetBalances(groupBills, group.memberIds) : {};
   const transfers = simplifyGroupDebts(netBalances);
-  const handleSettleUp = (_transfer: SettlementTransfer) => undefined;
+  const handleSettleUp = (transfer: SettlementTransfer) => setSettlementTransfer(transfer);
   const handleBack = () => {
     if (router.canGoBack()) router.back();
     else router.replace('/');
@@ -116,6 +119,13 @@ export default function GroupDetailScreen() {
             <Text style={styles.emptyBody}>Scan a receipt to add the first group expense.</Text>
           </View>
         )}
+      />
+      <UpiSettleModal
+        groupId={id}
+        members={groupMembers}
+        onClose={() => setSettlementTransfer(null)}
+        transfer={settlementTransfer}
+        visible={settlementTransfer !== null}
       />
     </SafeAreaView>
   );
