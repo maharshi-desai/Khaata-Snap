@@ -101,7 +101,7 @@ export default function ReviewScreen() {
 
   const confirmAndSplit = () => {
     if (!isBalanced) return;
-    router.push({ pathname: '/split', params: { billJson: JSON.stringify(bill), groupId: bill.groupId } });
+    router.push({ pathname: '/split', params: { billDraft: JSON.stringify(bill), groupId: bill.groupId } });
   };
 
   const listHeader = (
