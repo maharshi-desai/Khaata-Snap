@@ -16,6 +16,8 @@ The app includes a receipt capture and review flow, item-level splitting, simpli
 - **AsyncStorage** for offline-first members, groups, bills, and settlement records
 - **Expo Image Picker**, **Image Manipulator**, and **FileSystem** for camera/gallery capture, compression, and local receipt files
 - **Expo Notifications** for local settlement reminders and notification response handling
+- **expo-build-properties** for Android local-network OCR access (`usesCleartextTraffic: true`)
+- **EAS Build** with `eas.json` development, preview APK, and production profiles
 - **react-native-qrcode-svg** and **react-native-svg** for UPI payment QR codes
 - **Expo Clipboard** for copying UPI payment details
 - **Node.js** and **Express** for the optional receipt parsing endpoint
@@ -25,9 +27,11 @@ The app includes a receipt capture and review flow, item-level splitting, simpli
 
 - **Native UI and AppState:** React Native controls and `Text`-wrapped copy are used throughout. The root layout observes `AppState` and flushes local store changes when the app backgrounds or returns to the foreground. It suppresses a reminder banner while the matching group ledger is open.
 - **Navigation and route parameters:** Expo Router provides the root stack, group detail route (`/group/[id]`), and scan, review, and split screens. Group IDs and receipt drafts travel through route parameters. Tapping a notification opens its group ledger after the root navigator mounts.
-- **Persistence and lists:** AsyncStorage stores members, groups, bills, and recorded settlements. Seed data is created on first launch. Dashboard groups and group bills render in `FlatList` views.
-- **Receipt parsing and review:** The scan flow shows compression, upload, extraction, and verification states with an in-flight spinner. OCR requests time out after 10 seconds and expose retry and offline sample options. The review editor uses a keyboard-avoiding layout, supports editing items and charges, and reports reconciliation differences.
+- **Persistence and lists:** AsyncStorage stores members, groups, bills, and recorded settlements under the versioned `khaatasnap_state_v2` key. Fresh installs start empty; demo data is added only when explicitly requested. Dashboard groups and group bills render in `FlatList` views.
+- **First launch and group creation:** A fresh install saves an empty state under `khaatasnap_state_v2` in AsyncStorage. Onboarding asks for a name and optional UPI ID. Users can create groups and add friends in the **+ Create Group** modal. For walkthroughs, **Load Demo Data** is available from the dashboard's **Profile / Demo** menu; demo data is never loaded automatically.
+- **Receipt parsing and review:** The scan flow shows compression, upload, extraction, and verification states with an in-flight spinner. OCR requests time out after 10 seconds and expose retry and offline sample options. If the OCR server is unavailable, a readable error state offers **Retry OCR** and **Continue with Captured Photo**, which saves the captured image locally and opens the review editor to continue with the bill photo. The review editor uses a keyboard-avoiding layout, supports editing items and charges, and reports reconciliation differences.
 - **Capture and local media:** Camera and gallery access are requested explicitly. The user can handle denied permissions, preview the chosen receipt, compress it, and save it into app document storage.
+- **Android local OCR networking:** `expo-build-properties` configures `usesCleartextTraffic: true` for testing the optional local HTTP OCR endpoint from an Android emulator or LAN device. Use a development or preview build after changing native configuration.
 - **Splitting and settlement:** Members tap to claim dishes; tax, fees, and discounts are distributed proportionally. The app simplifies group debts, creates UPI deep links, displays scannable QR codes, and offers copy and mark-as-settled actions.
 - **Local reminders:** A **Remind to Settle** action requests notification permission, schedules a local reminder, and includes the group ID and route in its notification data.
 
@@ -53,6 +57,7 @@ Khaata-Snap/
 ├── assets/                  # App icons and sample receipt image
 ├── .env.example             # Local API URL and optional server-key template
 ├── app.json                 # Expo app and Android configuration
+├── eas.json                 # EAS development, preview APK, and production profiles
 └── package.json             # Dependencies and npm scripts
 ```
 
@@ -66,7 +71,9 @@ npm test
 npx expo start
 ```
 
-When Expo starts, press **`a`** in the terminal to open the app on a running Android Emulator. The app seeds demo members, groups, and bills on first launch.
+When Expo starts, press **`a`** in the terminal to open the app on a running Android Emulator.
+
+On a fresh install, KhaataSnap starts with no groups and asks for your name and optional UPI ID. Create a group with **+ Create Group** to start splitting bills. To preview the app with example groups and bills, open **Profile / Demo** in the dashboard and choose **Load Demo Data**.
 
 ### Optional OCR server
 
@@ -89,3 +96,19 @@ npm run server
 For a physical Android device, set `EXPO_PUBLIC_API_URL` to the computer's reachable LAN address, such as `http://192.168.1.10:3000`, and ensure both devices are on the same network.
 
 After changing `.env`, restart Expo so the public API URL is reloaded into the app bundle.
+
+### Build an installable Android APK
+
+The EAS `preview` profile produces a standalone APK suitable for installing on an emulator or Android device:
+
+```bash
+eas build -p android --profile preview
+```
+
+To build locally instead, use:
+
+```bash
+eas build -p android --profile preview --local
+```
+
+Local EAS builds require Android Studio's Android SDK and JDK 17. The `preview` profile in `eas.json` sets Android's build type to `apk`.
