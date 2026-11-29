@@ -1,8 +1,11 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Member, SettlementTransfer } from '../types/receipt';
+import { scheduleSettlementReminder } from '../utils/notifications';
 
 interface DebtBannerProps {
+  groupId: string;
   transfers: SettlementTransfer[];
   members: Member[];
   onSettleUp: (transfer: SettlementTransfer) => void;
@@ -14,8 +17,24 @@ function formatRupees(paise: number): string {
   return `₹${rupees}.${String(amount % 100).padStart(2, '0')}`;
 }
 
-export default function DebtBanner({ transfers, members, onSettleUp }: DebtBannerProps) {
+export default function DebtBanner({ groupId, transfers, members, onSettleUp }: DebtBannerProps) {
+  const [reminderMessage, setReminderMessage] = useState('');
+  const [isSchedulingReminder, setIsSchedulingReminder] = useState(false);
   const nameFor = (memberId: string) => members.find((member) => member.id === memberId)?.name ?? 'Unknown member';
+
+  const remindToSettle = async (transfer: SettlementTransfer) => {
+    setIsSchedulingReminder(true);
+    const result = await scheduleSettlementReminder(
+      groupId,
+      `${nameFor(transfer.fromMemberId)} owes ${nameFor(transfer.toMemberId)} ${formatRupees(transfer.amountPaise)}.`,
+    );
+    setReminderMessage(result === 'scheduled'
+      ? 'Reminder set for 3 seconds from now.'
+      : result === 'permission-denied'
+        ? 'Notifications are off. Enable them in device settings to get reminders.'
+        : 'Could not schedule a reminder on this device.');
+    setIsSchedulingReminder(false);
+  };
 
   return (
     <View style={styles.card}>
@@ -35,23 +54,37 @@ export default function DebtBanner({ transfers, members, onSettleUp }: DebtBanne
           <Text style={styles.settledText}>Everyone is settled up</Text>
         </View>
       ) : (
-        transfers.map((transfer, index) => (
-          <View key={`${transfer.fromMemberId}-${transfer.toMemberId}-${index}`} style={styles.transferRow}>
-            <View style={styles.transferDetails}>
-              <Text style={styles.transferNames}>
-                {nameFor(transfer.fromMemberId)} pays {nameFor(transfer.toMemberId)}
-              </Text>
-              <Text style={styles.amount}>{formatRupees(transfer.amountPaise)}</Text>
+        <>
+          {transfers.map((transfer, index) => (
+            <View key={`${transfer.fromMemberId}-${transfer.toMemberId}-${index}`} style={styles.transferEntry}>
+              <View style={styles.transferRow}>
+                <View style={styles.transferDetails}>
+                  <Text style={styles.transferNames}>
+                    {nameFor(transfer.fromMemberId)} pays {nameFor(transfer.toMemberId)}
+                  </Text>
+                  <Text style={styles.amount}>{formatRupees(transfer.amountPaise)}</Text>
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => onSettleUp(transfer)}
+                  style={styles.settleButton}
+                >
+                  <Text style={styles.settleLabel}>Settle Up</Text>
+                </Pressable>
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                disabled={isSchedulingReminder}
+                onPress={() => void remindToSettle(transfer)}
+                style={styles.reminderButton}
+              >
+                <Ionicons name="notifications-outline" size={15} color="#176B45" />
+                <Text style={styles.reminderLabel}>{isSchedulingReminder ? 'Scheduling…' : 'Remind to Settle'}</Text>
+              </Pressable>
             </View>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => onSettleUp(transfer)}
-              style={styles.settleButton}
-            >
-              <Text style={styles.settleLabel}>Settle Up</Text>
-            </Pressable>
-          </View>
-        ))
+          ))}
+          {reminderMessage ? <Text accessibilityLiveRegion="polite" style={styles.reminderMessage}>{reminderMessage}</Text> : null}
+        </>
       )}
     </View>
   );
@@ -65,10 +98,14 @@ const styles = StyleSheet.create({
   subtitle: { color: '#777780', fontSize: 12, marginTop: 2 },
   settledRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 },
   settledText: { color: '#16804A', fontSize: 13, fontWeight: '600' },
-  transferRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#E2E2E7', paddingTop: 12, marginTop: 12 },
+  transferRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  transferEntry: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#E2E2E7', marginTop: 12, paddingTop: 12 },
   transferDetails: { flex: 1 },
   transferNames: { color: '#303038', fontSize: 13, fontWeight: '600' },
   amount: { color: '#16804A', fontSize: 14, fontWeight: '700', marginTop: 4 },
   settleButton: { backgroundColor: '#176B45', borderRadius: 18, paddingHorizontal: 13, paddingVertical: 9 },
   settleLabel: { color: '#fff', fontSize: 12, fontWeight: '700' },
+  reminderButton: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 8, paddingRight: 8 },
+  reminderLabel: { color: '#176B45', fontSize: 11, fontWeight: '700' },
+  reminderMessage: { color: '#606069', fontSize: 11, lineHeight: 16, marginTop: 7 },
 });

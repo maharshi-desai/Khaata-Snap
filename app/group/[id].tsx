@@ -108,7 +108,7 @@ export default function GroupDetailScreen() {
             <Text style={styles.groupTitle}>{group.name}</Text>
             <Text style={styles.groupMeta}>{groupMembers.length} members · {groupBills.length} bills</Text>
 
-            <DebtBanner transfers={transfers} members={members} onSettleUp={handleSettleUp} />
+            <DebtBanner groupId={id} transfers={transfers} members={members} onSettleUp={handleSettleUp} />
             <Text style={styles.sectionTitle}>Bills</Text>
           </View>
         )}
