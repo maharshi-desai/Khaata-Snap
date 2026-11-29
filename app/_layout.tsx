@@ -75,7 +75,13 @@ export default function RootLayout() {
 
   return (
     <SafeAreaProvider>
-      <Stack />
+      <Stack>
+        <Stack.Screen name="index" options={{ headerShown: false }} />
+        <Stack.Screen name="group/[id]" options={{ title: 'Group Ledger' }} />
+        <Stack.Screen name="scan" options={{ title: 'Scan Receipt' }} />
+        <Stack.Screen name="review" options={{ title: 'Review Items' }} />
+        <Stack.Screen name="split" options={{ title: 'Split Bill' }} />
+      </Stack>
     </SafeAreaProvider>
   );
 }

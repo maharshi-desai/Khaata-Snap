@@ -214,6 +214,28 @@ export default function ScanScreen() {
     }
   };
 
+  const continueWithCapturedPhoto = async () => {
+    if (!receipt) return;
+    setIsBusy(true);
+    setErrorMessage(null);
+    try {
+      const persistedReceiptUri = await persistReceiptImage(receipt.compressedCacheUri);
+      const billDraft = toBillDraft(createOfflineReceiptSample(), groupId, persistedReceiptUri);
+      router.push({
+        pathname: '/review',
+        params: {
+          persistedUri: persistedReceiptUri,
+          billDraft: JSON.stringify(billDraft),
+          ...(groupId ? { groupId } : {}),
+        },
+      });
+    } catch {
+      setErrorMessage('The captured photo could not be saved locally. Retry OCR or continue with the offline sample.');
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
   const permissionName = permissionIssue?.source === 'camera' ? 'camera' : 'photo library';
   const permissionMessage = permissionIssue?.canAskAgain
     ? `Access to your ${permissionName} was denied. Allow it in Settings, or load a sample receipt instead.`
@@ -281,6 +303,9 @@ export default function ScanScreen() {
                 <View style={styles.errorActions}>
                   <Pressable accessibilityRole="button" disabled={isBusy} onPress={() => void parseAndContinue()} style={styles.retryButton}>
                     <Text style={styles.retryButtonText}>Retry OCR</Text>
+                  </Pressable>
+                  <Pressable accessibilityRole="button" disabled={isBusy} onPress={() => void continueWithCapturedPhoto()} style={styles.offlineButton}>
+                    <Text style={styles.offlineButtonText}>Continue with Captured Photo</Text>
                   </Pressable>
                   <Pressable accessibilityRole="button" disabled={isBusy} onPress={() => void continueWithOfflineSample()} style={styles.offlineButton}>
                     <Text style={styles.offlineButtonText}>Continue with Offline Sample Receipt</Text>

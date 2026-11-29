@@ -56,7 +56,13 @@ export async function parseReceiptImage(
     return result;
   } catch (error) {
     if (controller.signal.aborted) throw new Error('OCR request timed out after 10 seconds.');
-    if (error instanceof Error) throw error;
+    if (error instanceof Error) {
+      const detail = error.message.toLowerCase();
+      if (/unknownserviceexception|cleartext|failed to connect|network request failed|network error|fetch failed/.test(detail)) {
+        throw new Error('Could not reach the receipt server. Check your connection and try again, or continue with your captured photo.');
+      }
+      throw error;
+    }
     throw new Error('Could not connect to the receipt parsing server.');
   } finally {
     clearTimeout(timeout);

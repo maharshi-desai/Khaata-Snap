@@ -33,7 +33,15 @@
           "photosPermission": "Allow KhaataSnap to select receipt screenshots from your gallery."
         }
       ],
-      "expo-notifications"
+      "expo-notifications",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ]
     ],
     "extra": {
       "router": {
