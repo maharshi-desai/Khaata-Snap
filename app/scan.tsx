@@ -130,7 +130,7 @@ export default function ScanScreen() {
       const persistedReceiptUri = await persistReceiptImage(receipt.compressedCacheUri);
       router.push({
         pathname: '/review',
-        params: { receiptUri: persistedReceiptUri, ...(groupId ? { groupId } : {}) },
+        params: { persistedUri: persistedReceiptUri, ...(groupId ? { groupId } : {}) },
       });
     } catch {
       setErrorMessage('The receipt could not be saved on this device. Try selecting the image again.');
