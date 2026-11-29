@@ -64,16 +64,35 @@ function ChargeInput({ label, valuePaise, onChange }: { label: string; valuePais
   );
 }
 
+function createInitialDraft(value: string | undefined, groupId?: string, persistedUri?: string): Bill {
+  if (value) {
+    try {
+      const parsed = JSON.parse(value) as Partial<Bill>;
+      const valid = typeof parsed.id === 'string' && typeof parsed.title === 'string'
+        && typeof parsed.paidByMemberId === 'string' && Array.isArray(parsed.items)
+        && parsed.charges && Number.isSafeInteger(parsed.grandTotalPaise);
+      if (valid) {
+        return {
+          ...SAMPLE_BILL,
+          ...parsed,
+          groupId: groupId ?? parsed.groupId ?? SAMPLE_GROUP_ID,
+          receiptImageUri: persistedUri ?? parsed.receiptImageUri,
+        } as Bill;
+      }
+    } catch {
+      // Invalid route JSON uses the local review sample.
+    }
+  }
+  return { ...SAMPLE_BILL, groupId: groupId ?? SAMPLE_GROUP_ID, receiptImageUri: persistedUri };
+}
+
 export default function ReviewScreen() {
-  const params = useLocalSearchParams<{ groupId?: string; persistedUri?: string }>();
+  const params = useLocalSearchParams<{ groupId?: string; persistedUri?: string; billDraft?: string }>();
   const routeGroupId = typeof params.groupId === 'string' ? params.groupId : undefined;
   const persistedUri = typeof params.persistedUri === 'string' ? params.persistedUri : undefined;
+  const billDraft = typeof params.billDraft === 'string' ? params.billDraft : undefined;
   const insets = useSafeAreaInsets();
-  const [draft, setDraft] = useState<Bill>(() => ({
-    ...SAMPLE_BILL,
-    groupId: routeGroupId ?? SAMPLE_GROUP_ID,
-    receiptImageUri: persistedUri,
-  }));
+  const [draft, setDraft] = useState<Bill>(() => createInitialDraft(billDraft, routeGroupId, persistedUri));
   const [editingId, setEditingId] = useState<string | null>(null);
   const bill = useMemo(() => ({ ...draft, groupId: routeGroupId ?? draft.groupId, receiptImageUri: persistedUri ?? draft.receiptImageUri }), [draft, routeGroupId, persistedUri]);
   const deltaPaise = getReconciliationDeltaPaise(bill);

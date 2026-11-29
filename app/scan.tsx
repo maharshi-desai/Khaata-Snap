@@ -15,8 +15,10 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { compressReceiptImage, persistReceiptImage } from '../src/utils/imagePrep';
+import { createOfflineReceiptSample, parseReceiptImage, type OcrProgressStage, type ParsedReceipt } from '../src/services/ocrApi';
 
 type PermissionSource = 'camera' | 'gallery';
+type ParsingStage = 'idle' | 'compressing' | OcrProgressStage | 'verified' | 'failed';
 
 interface PermissionIssue {
   source: PermissionSource;
@@ -28,6 +30,27 @@ interface PreparedReceipt {
   compressedCacheUri: string;
   sourceLabel: string;
 }
+
+function toBillDraft(parsed: ParsedReceipt, groupId?: string, receiptImageUri?: string) {
+  return {
+    id: `receipt-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    groupId: groupId ?? 'group-hostel-304',
+    title: parsed.title,
+    paidByMemberId: 'member-maharshi',
+    items: parsed.items,
+    charges: parsed.charges,
+    grandTotalPaise: parsed.grandTotalPaise,
+    ...(receiptImageUri ? { receiptImageUri } : {}),
+    createdAt: new Date().toISOString(),
+  };
+}
+
+const PARSE_STEPS: Array<{ key: Exclude<ParsingStage, 'idle' | 'failed'>; label: string }> = [
+  { key: 'compressing', label: 'Compressing image' },
+  { key: 'uploading', label: 'Uploading to OCR' },
+  { key: 'extracting', label: 'Extracting line items' },
+  { key: 'verified', label: 'Verified ✓' },
+];
 
 async function getPermission(source: PermissionSource) {
   return source === 'camera'
@@ -50,6 +73,19 @@ export default function ScanScreen() {
   const [permissionIssue, setPermissionIssue] = useState<PermissionIssue | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
+  const [parsingStage, setParsingStage] = useState<ParsingStage>('idle');
+  const [completedStages, setCompletedStages] = useState<Array<Exclude<ParsingStage, 'idle' | 'failed'>>>([]);
+
+  const advanceParsingStage = (stage: ParsingStage) => {
+    const previousStage: Partial<Record<ParsingStage, Exclude<ParsingStage, 'idle' | 'failed'>>> = {
+      uploading: 'compressing',
+      extracting: 'uploading',
+      verified: 'extracting',
+    };
+    const completed = previousStage[stage];
+    if (completed) setCompletedStages((current) => current.includes(completed) ? current : [...current, completed]);
+    setParsingStage(stage);
+  };
 
   useEffect(() => {
     if (!permissionIssue) return undefined;
@@ -91,6 +127,8 @@ export default function ScanScreen() {
         compressedCacheUri,
         sourceLabel: source === 'camera' ? 'Camera photo' : 'Gallery photo',
       });
+      setParsingStage('idle');
+      setCompletedStages([]);
     } catch {
       setErrorMessage('The receipt image could not be opened. Please try again or load the sample receipt.');
     } finally {
@@ -106,6 +144,8 @@ export default function ScanScreen() {
       if (!sampleUri) throw new Error('Sample image is unavailable');
       const compressedCacheUri = await compressReceiptImage(sampleUri);
       setReceipt({ pickerCacheUri: sampleUri, compressedCacheUri, sourceLabel: 'Sample receipt' });
+      setParsingStage('idle');
+      setCompletedStages([]);
       setPermissionIssue(null);
     } catch {
       setErrorMessage('The sample receipt could not be loaded. Please try again.');
@@ -122,18 +162,53 @@ export default function ScanScreen() {
     }
   };
 
-  const continueToReview = async () => {
+  const parseAndContinue = async () => {
+    if (!receipt) return;
+    setIsBusy(true);
+    setErrorMessage(null);
+    setCompletedStages([]);
+    advanceParsingStage('compressing');
+    try {
+      const compressedCacheUri = await compressReceiptImage(receipt.pickerCacheUri);
+      setReceipt((current) => current ? { ...current, compressedCacheUri } : current);
+      const parsedReceipt = await parseReceiptImage(compressedCacheUri, (stage) => advanceParsingStage(stage));
+      advanceParsingStage('verified');
+      const persistedReceiptUri = await persistReceiptImage(compressedCacheUri);
+      const billDraft = toBillDraft(parsedReceipt, groupId, persistedReceiptUri);
+      router.push({
+        pathname: '/review',
+        params: { persistedUri: persistedReceiptUri, billDraft: JSON.stringify(billDraft), ...(groupId ? { groupId } : {}) },
+      });
+    } catch (error) {
+      advanceParsingStage('failed');
+      setErrorMessage(error instanceof Error ? error.message : 'Receipt parsing failed. Please retry or continue with a sample.');
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const continueWithOfflineSample = async () => {
     if (!receipt) return;
     setIsBusy(true);
     setErrorMessage(null);
     try {
-      const persistedReceiptUri = await persistReceiptImage(receipt.compressedCacheUri);
+      let persistedReceiptUri: string | undefined;
+      try {
+        persistedReceiptUri = await persistReceiptImage(receipt.compressedCacheUri);
+      } catch {
+        // The sample bill can still be reviewed when local image persistence is unavailable.
+      }
+      const billDraft = toBillDraft(createOfflineReceiptSample(), groupId, persistedReceiptUri);
       router.push({
         pathname: '/review',
-        params: { persistedUri: persistedReceiptUri, ...(groupId ? { groupId } : {}) },
+        params: {
+          billDraft: JSON.stringify(billDraft),
+          ...(persistedReceiptUri ? { persistedUri: persistedReceiptUri } : {}),
+          ...(groupId ? { groupId } : {}),
+        },
       });
     } catch {
-      setErrorMessage('The receipt could not be saved on this device. Try selecting the image again.');
+      setErrorMessage('Could not open the offline sample. Please try loading the sample receipt again.');
     } finally {
       setIsBusy(false);
     }
@@ -200,7 +275,19 @@ export default function ScanScreen() {
         {errorMessage && (
           <View style={styles.errorCard}>
             <Ionicons name="alert-circle-outline" size={18} color="#B42318" />
-            <Text style={styles.errorText}>{errorMessage}</Text>
+            <View style={styles.errorCopy}>
+              <Text style={styles.errorText}>{errorMessage}</Text>
+              {parsingStage === 'failed' && receipt && (
+                <View style={styles.errorActions}>
+                  <Pressable accessibilityRole="button" disabled={isBusy} onPress={() => void parseAndContinue()} style={styles.retryButton}>
+                    <Text style={styles.retryButtonText}>Retry OCR</Text>
+                  </Pressable>
+                  <Pressable accessibilityRole="button" disabled={isBusy} onPress={() => void continueWithOfflineSample()} style={styles.offlineButton}>
+                    <Text style={styles.offlineButtonText}>Continue with Offline Sample Receipt</Text>
+                  </Pressable>
+                </View>
+              )}
+            </View>
           </View>
         )}
 
@@ -224,7 +311,26 @@ export default function ScanScreen() {
           )}
         </View>
 
-        {isBusy && (
+        {parsingStage !== 'idle' && (
+          <View style={styles.parsingCard}>
+            {PARSE_STEPS.map((step) => {
+              const complete = completedStages.includes(step.key);
+              const active = step.key === parsingStage;
+              const failedRow = parsingStage === 'failed' && step.key === 'verified';
+              const label = failedRow ? 'Failed' : step.label;
+              return (
+                <View key={step.key} style={styles.parsingStep}>
+                  <Text style={[styles.parsingStepText, complete && styles.parsingComplete, active && styles.parsingActive, failedRow && styles.parsingFailed]}>
+                    {complete ? '✓ ' : active ? '• ' : '○ '}{label}
+                  </Text>
+                  {active && isBusy && <ActivityIndicator color="#176B45" size="small" />}
+                </View>
+              );
+            })}
+          </View>
+        )}
+
+        {isBusy && parsingStage === 'idle' && (
           <View style={styles.progressRow}>
             <ActivityIndicator color="#176B45" />
             <Text style={styles.progressText}>Preparing receipt…</Text>
@@ -234,7 +340,7 @@ export default function ScanScreen() {
         <Pressable
           accessibilityRole="button"
           disabled={!receipt || isBusy}
-          onPress={() => void continueToReview()}
+          onPress={() => void parseAndContinue()}
           style={[styles.continueButton, (!receipt || isBusy) && styles.disabledAction]}
         >
           <Text style={styles.continueButtonText}>Continue to Parse</Text>
@@ -270,7 +376,19 @@ const styles = StyleSheet.create({
   sampleButton: { paddingHorizontal: 5, paddingVertical: 9 },
   sampleButtonText: { color: '#176B45', fontSize: 12, fontWeight: '700' },
   errorCard: { flexDirection: 'row', gap: 8, alignItems: 'center', backgroundColor: '#FEF3F2', borderRadius: 12, padding: 12, marginBottom: 14 },
-  errorText: { flex: 1, color: '#8F1D16', fontSize: 12, lineHeight: 17 },
+  errorCopy: { flex: 1 },
+  errorText: { color: '#8F1D16', fontSize: 12, lineHeight: 17 },
+  errorActions: { alignItems: 'flex-start', gap: 8, marginTop: 10 },
+  retryButton: { backgroundColor: '#176B45', borderRadius: 15, paddingHorizontal: 12, paddingVertical: 8 },
+  retryButtonText: { color: '#fff', fontSize: 12, fontWeight: '700' },
+  offlineButton: { paddingVertical: 3 },
+  offlineButtonText: { color: '#176B45', fontSize: 12, fontWeight: '700' },
+  parsingCard: { backgroundColor: '#F5F5F7', borderRadius: 12, gap: 8, marginBottom: 14, padding: 12 },
+  parsingStep: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' },
+  parsingStepText: { color: '#85858E', fontSize: 12 },
+  parsingComplete: { color: '#176B45', fontWeight: '600' },
+  parsingActive: { color: '#303038', fontWeight: '700' },
+  parsingFailed: { color: '#A93227', fontWeight: '700' },
   previewCard: { backgroundColor: '#f5f5f7', borderRadius: 16, padding: 16, marginBottom: 17 },
   previewHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 12 },
   previewTitle: { color: '#202027', fontSize: 15, fontWeight: '700' },

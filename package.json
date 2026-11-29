@@ -15,6 +15,7 @@
     "expo-linking": "~58.0.17",
     "expo-router": "~58.0.33",
     "expo-status-bar": "~58.0.5",
+    "express": "^5.3.0",
     "react": "19.3.0",
     "react-native": "0.88.1",
     "react-native-qrcode-svg": "^6.3.56",
@@ -23,6 +24,8 @@
     "react-native-svg": "15.16.0"
   },
   "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.11",
     "@types/react": "~19.3.0",
     "typescript": "~6.0.3"
   },
@@ -31,6 +34,7 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
+    "server": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --env-file-if-exists=.env server/parseReceipt.ts",
     "test": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/utils/__tests__/splitMath.test.ts"
   },
   "private": true
