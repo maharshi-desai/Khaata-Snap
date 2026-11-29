@@ -25,7 +25,25 @@
     },
     "plugins": [
       "expo-router",
-      "expo-font"
-    ]
+      "expo-font",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Allow KhaataSnap to capture receipt photos.",
+          "photosPermission": "Allow KhaataSnap to select receipt screenshots from your gallery."
+        }
+      ],
+      "expo-notifications"
+    ],
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "f3964e03-5c5b-448f-bb8d-d195fab54de5"
+      }
+    }
   }
 }
